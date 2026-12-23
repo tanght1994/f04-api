@@ -2,8 +2,15 @@ import os
 import re
 import socket
 
+import httpx
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
+
+F03_API_URL = os.environ["F03_API_URL"]
+
+# 超时必须比上一层调用方的短，上一层才能收到这里的报错，而不是自己先超时
+client = httpx.AsyncClient(timeout=4)
 
 app = FastAPI(title="f04 字数统计")
 
@@ -33,3 +40,14 @@ def stats(body: TextIn):
         "english_words": len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", text)),
         "lines": len(text.splitlines()),
     }
+
+
+@app.get("/api/complex_call", response_class=PlainTextResponse)
+async def complex_call():
+    try:
+        r = await client.get(f"{F03_API_URL}/api/complex_call")
+    except httpx.HTTPError as e:
+        return PlainTextResponse(f"f04 调用 f03 失败: {type(e).__name__} {e}", status_code=502)
+    if r.status_code != 200:
+        return PlainTextResponse(f"f04 调用 f03 失败: HTTP {r.status_code} {r.text}", status_code=502)
+    return f"i-am-f04-call-[{r.text}]"
